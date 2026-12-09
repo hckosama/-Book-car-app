@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Car Seat Booking</title>
+<meta name="claude:search" content="Car seat booking app: login with phone OTP, owners list cars with photo, route, date and a separate fare per seat. Passengers search From–To, pick seats in a car layout, send a WhatsApp request, and owners verify payment to confirm. Includes booking history. Similar to a carpool or BlaBlaCar-style app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#eef2f4;--card:#fff;--ink:#14262e;--mute:#5d707a;--line:#d3dde2;--road:#f2b705;--on-road:#14262e;--ok:#1f7a4d;--warn:#b86e00;--bad:#b3261e;--seat:#e3ebee;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a1f;--card:#18262d;--ink:#e8f0f3;--mute:#92a6af;--line:#2b3d46;--seat:#25363e;--ok:#4cc38a;--warn:#f0a73a;--bad:#ff8a80}}
+:root[data-theme="dark"]{--bg:#0f1a1f;--card:#18262d;--ink:#e8f0f3;--mute:#92a6af;--line:#2b3d46;--seat:#25363e;--ok:#4cc38a;--warn:#f0a73a;--bad:#ff8a80}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.5 Mukta,system-ui,sans-serif;min-height:100vh}
+#app{max-width:520px;margin:0 auto;padding:16px 16px 90px}
+h1{font-size:28px;font-weight:800;margin:8px 0 4px;letter-spacing:-.5px}
+h2{font-size:20px;font-weight:800;margin:20px 0 8px}
+p{margin:4px 0}.mute{color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input,select{width:100%;padding:11px 12px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--road);outline-offset:1px}
+.btn{display:inline-block;width:100%;margin-top:14px;padding:12px;font:inherit;font-weight:800;background:var(--road);color:var(--on-road);border:0;border-radius:8px;cursor:pointer}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{width:auto;margin:8px 8px 0 0;padding:8px 14px}
+.btn.ok{background:var(--ok);color:#fff}.btn.bad{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.car img{width:100%;height:150px;object-fit:cover;border-radius:8px;background:var(--seat)}
+.noimg{height:150px;border-radius:8px;background:var(--seat);display:grid;place-items:center;color:var(--mute)}
+.route{font-weight:800;font-size:18px;margin-top:8px}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;border:1px solid currentColor}
+.tag.pending{color:var(--warn)}.tag.confirmed{color:var(--ok)}.tag.rejected{color:var(--bad)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto}
+nav button{flex:1;background:none;border:0;color:var(--mute);font:600 14px Mukta,sans-serif;padding:8px 2px;cursor:pointer;border-radius:8px}
+nav button.on{color:var(--ink);box-shadow:inset 0 -3px var(--road)}
+.cabin{background:var(--card);border:2px solid var(--line);border-radius:28px 28px 14px 14px;padding:16px;margin:12px 0}
+.srow{display:flex;gap:8px;justify-content:center;margin:8px 0}
+.seat{flex:0 0 30%;padding:10px 4px;text-align:center;font:600 14px Mukta,sans-serif;color:var(--ink);background:var(--seat);border:2px solid transparent;border-radius:10px;cursor:pointer}
+.seat.sel{background:var(--road);color:var(--on-road);border-color:var(--ink)}
+.seat.booked{opacity:.45;text-decoration:line-through;cursor:not-allowed}
+.seat.hold{border-style:dashed;border-color:var(--warn);cursor:not-allowed}
+.drv{flex:0 0 30%;text-align:center;color:var(--mute);padding:10px 4px;font-size:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;z-index:9}
+a{color:inherit;font-weight:600}
+@media (prefers-reduced-motion:no-preference){.toast{animation:in .2s}@keyframes in{from{opacity:0}}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav" hidden></nav>
+
+<script>
+/* ---------- Storage (demo: browser me. Production me Firebase Firestore lagega) ---------- */
+let S={users:{},cars:[],bookings:[],me:null};
+try{const r=localStorage.getItem('csb1');if(r)S=JSON.parse(r)}catch(e){}
+const save=()=>{try{localStorage.setItem('csb1',JSON.stringify(S))}catch(e){}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
+let tab='search',view=null,tmpPhone='',tmpOtp='',draftPhoto='',sel=[];
+
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+function go(t,v){tab=t;view=v||null;sel=[];render()}
+
+/* ---------- Render ---------- */
+function render(){
+  const app=$('#app'),nav=$('#nav');
+  if(!S.me){nav.hidden=true;return loginView(app)}
+  nav.hidden=false;
+  nav.innerHTML=[['search','Search'],['add','Car add'],['owner','Requests'],['history','History'],['me','Profile']]
+    .map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  ({search:searchView,add:addView,owner:ownerView,history:historyView,me:meView}[tab])(app);
+  scrollTo(0,0);
+}
+
+/* ---------- 1. Login (phone + OTP) ---------- */
+function loginView(app){
+  app.innerHTML=`<h1>Car Seat Booking</h1><p class="mute">Apne number se login karein.</p>
+  <div class="card" id="lg">
+    <label>Mobile number</label><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit number">
+    <button class="btn" onclick="sendOtp()">OTP bhejein</button>
+  </div>`;
+}
+function sendOtp(){
+  const p=$('#ph').value.trim();
+  if(!/^[6-9]\d{9}$/.test(p))return toast('Sahi 10 digit number daalein');
+  tmpPhone=p;tmpOtp=String(1000+Math.floor(Math.random()*9000));
+  $('#lg').innerHTML=`<p>+91 ${p} par OTP bheja gaya.</p>
+  <p class="mute">Demo mode: aapka OTP <b>${tmpOtp}</b> hai. Asli app me SMS aayega.</p>
+  <label>OTP</label><input id="otp" inputmode="numeric" maxlength="4">
+  ${S.users[p]?'':'<label>Aapka naam</label><input id="nm">'}
+  <button class="btn" onclick="verifyOtp()">Login karein</button>`;
+}
+function verifyOtp(){
+  if($('#otp').value.trim()!==tmpOtp)return toast('OTP galat hai');
+  if(!S.users[tmpPhone]){
+    const n=($('#nm')?.value||'').trim();if(!n)return toast('Naam daalein');
+    S.users[tmpPhone]={name:n,phone:tmpPhone};
+  }
+  S.me=tmpPhone;save();go('search');
+}
+function meView(app){
+  const u=S.users[S.me];
+  app.innerHTML=`<h1>Profile</h1><div class="card"><p><b>${esc(u.name)}</b></p><p class="mute">+91 ${u.phone}</p>
+  <button class="btn sec" onclick="S.me=null;save();render()">Logout</button></div>`;
+}
+
+/* ---------- 2. Owner: car add (photo, model, route, date, per-seat fare) ---------- */
+function addView(app){
+  app.innerHTML=`<h1>Apni car add karein</h1>
+  <div class="card">
+    <label>Car model</label><input id="cm" placeholder="Maruti Ertiga">
+    <label>Car ki photo</label><input id="cp" type="file" accept="image/*" onchange="pickPhoto(this)">
+    <div class="row"><div><label>From</label><input id="cf" placeholder="Lucknow"></div><div><label>To</label><input id="ct" placeholder="Delhi"></div></div>
+    <label>Yatra ki tareekh</label><input id="cd" type="date">
+    <label>Seats (driver ke alawa)</label>
+    <select id="cs" onchange="seatFields()"><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+    <div id="sf"></div>
+    <label>WhatsApp number (booking request yahin aayegi)</label><input id="cw" type="tel" maxlength="10" value="${S.me}">
+    <button class="btn" onclick="saveCar()">Car save karein</button>
+  </div>`;
+  draftPhoto='';seatFields();
+}
+function seatFields(){
+  const n=+$('#cs').value;
+  $('#sf').innerHTML=Array.from({length:n},(_,i)=>`<label>Seat ${i+1} ka kiraya (₹)${i==0?' – aage':''}</label><input class="sp" type="number" min="0" value="${i==0?600:500}">`).join('');
+}
+function pickPhoto(inp){
+  const f=inp.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{const im=new Image();im.onload=()=>{
+    const c=document.createElement('canvas'),k=Math.min(1,640/im.width);
+    c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    draftPhoto=c.toDataURL('image/jpeg',.7);toast('Photo lag gayi')};im.src=r.result};
+  r.readAsDataURL(f);
+}
+function saveCar(){
+  const g=i=>$(i).value.trim();
+  const car={id:uid(),owner:S.me,model:g('#cm'),photo:draftPhoto,from:g('#cf'),to:g('#ct'),date:g('#cd'),wa:g('#cw'),seats:{}};
+  if(!car.model||!car.from||!car.to||!car.date)return toast('Sab details bharein');
+  if(!/^\d{10}$/.test(car.wa))return toast('WhatsApp number sahi daalein');
+  document.querySelectorAll('.sp').forEach((e,i)=>car.seats['s'+(i+1)]={price:+e.value||0,status:'free'});
+  S.cars.unshift(car);save();toast('Car add ho gayi');go('search');
+}
+
+/* ---------- 3. Passenger: search + seat selection ---------- */
+function searchView(app){
+  if(view){return carView(app,S.cars.find(c=>c.id===view))}
+  const f=window._f||{from:'',to:'',date:''};
+  const list=S.cars.filter(c=>(!f.from||c.from.toLowerCase().includes(f.from.toLowerCase()))&&
+    (!f.to||c.to.toLowerCase().includes(f.to.toLowerCase()))&&(!f.date||c.date===f.date));
+  app.innerHTML=`<h1>Seat dhundhein</h1>
+  <div class="card"><div class="row"><div><label>From</label><input id="ff" value="${esc(f.from)}"></div><div><label>To</label><input id="ft" value="${esc(f.to)}"></div></div>
+  <label>Tareekh</label><input id="fd" type="date" value="${f.date}">
+  <button class="btn" onclick="window._f={from:$('#ff').value,to:$('#ft').value,date:$('#fd').value};render()">Search</button></div>
+  ${list.length?list.map(carCard).join(''):'<p class="mute">Abhi koi car nahi mili. "Car add" se apni car jodein ya filter badlein.</p>'}`;
+}
+function freeSeats(c){return Object.values(c.seats).filter(s=>s.status==='free').length}
+function carCard(c){
+  const min=Math.min(...Object.values(c.seats).map(s=>s.price));
+  return `<div class="card car" onclick="go('search','${c.id}')" style="cursor:pointer">
+  ${c.photo?`<img src="${c.photo}" alt="${esc(c.model)}">`:'<div class="noimg">Photo nahi</div>'}
+  <div class="route">${esc(c.from)} → ${esc(c.to)}</div>
+  <p>${esc(c.model)} · ${c.date}</p><p class="mute">${freeSeats(c)} seat khali, ${inr(min)} se shuru</p></div>`;
+}
+function mapsUrl(c){return 'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(c.from)+'&destination='+encodeURIComponent(c.to)+'&travelmode=driving'}
+function carView(app,c){
+  const ids=Object.keys(c.seats),held=heldSeats(c.id);
+  let rows=[ids.slice(0,1)],rest=ids.slice(1);
+  for(let i=0;i<rest.length;i+=3)rows.push(rest.slice(i,i+3));
+  const btn=id=>{const s=c.seats[id],b=s.status!=='free',h=held.includes(id);
+    return `<button class="seat ${b?'booked':h?'hold':sel.includes(id)?'sel':''}" ${b||h?'disabled':''} onclick="toggleSeat('${id}')">Seat ${id.slice(1)}<br>${inr(s.price)}${h?'<br><small>request pending</small>':''}</button>`};
+  app.innerHTML=`<button class="btn sec sm" onclick="go('search')">← Wapas</button>
+  <div class="card car">${c.photo?`<img src="${c.photo}" alt="">`:''}
+  <div class="route">${esc(c.from)} → ${esc(c.to)}</div><p>${esc(c.model)} · ${c.date}</p>
+  <p><a href="${mapsUrl(c)}" target="_blank" rel="noopener">Google Maps par route aur distance dekhein</a></p></div>
+  <h2>Seat chunein</h2>
+  <div class="cabin"><div class="srow"><div class="drv">Driver</div>${btn(rows[0][0])}</div>
+  ${rows.slice(1).map(r=>`<div class="srow">${r.map(btn).join('')}</div>`).join('')}</div>
+  <p class="mute">Peeli seat = aapki chuni hui. Kati hui = booked. Dotted = kisi ki request pending.</p>
+  <div class="card"><p>Chuni hui seats: <b>${sel.length?sel.map(s=>s.slice(1)).join(', '):'koi nahi'}</b></p>
+  <p style="font-size:22px;font-weight:800">Total: ${inr(total(c))}</p>
+  <button class="btn" onclick="book('${c.id}')">WhatsApp par booking request bhejein</button></div>`;
+}
+function heldSeats(cid){return S.bookings.filter(b=>b.car===cid&&b.status==='pending').flatMap(b=>b.seats)}
+function total(c){return sel.reduce((t,id)=>t+c.seats[id].price,0)}
+function toggleSeat(id){sel=sel.includes(id)?sel.filter(x=>x!==id):[...sel,id];render()}
+
+/* ---------- 4. Booking + WhatsApp request ---------- */
+function book(cid){
+  const c=S.cars.find(x=>x.id===cid);
+  if(!sel.length)return toast('Pehle seat chunein');
+  const b={id:uid(),car:cid,passenger:S.me,seats:[...sel],amount:total(c),status:'pending',at:Date.now()};
+  S.bookings.unshift(b);save();
+  const msg=`Booking Request\nID: ${b.id}\n${c.from} → ${c.to}\nTareekh: ${c.date}\nSeats: ${b.seats.map(s=>s.slice(1)).join(', ')}\nAmount: ${inr(b.amount)}\nNaam: ${S.users[S.me].name}\nPhone: ${S.me}`;
+  window.open('https://wa.me/91'+c.wa+'?text='+encodeURIComponent(msg),'_blank');
+  sel=[];toast('Request bhej di gayi');go('history');
+}
+
+/* ---------- 5. Owner: payment verify -> Confirmed / Rejected ---------- */
+function ownerView(app){
+  const mine=S.cars.filter(c=>c.owner===S.me).map(c=>c.id);
+  const list=S.bookings.filter(b=>mine.includes(b.car));
+  app.innerHTML=`<h1>Booking requests</h1><p class="mute">UPI se payment mil jaye tab verify karein.</p>`+
+  (list.length?list.map(b=>{const c=S.cars.find(x=>x.id===b.car),p=S.users[b.passenger];
+    return `<div class="card"><div class="route">${esc(c.from)} → ${esc(c.to)}</div>
+    <p>${esc(p?.name)} · +91 ${b.passenger}</p><p>Seats ${b.seats.map(s=>s.slice(1)).join(', ')} · ${inr(b.amount)}</p>
+    <span class="tag ${b.status}">${label(b.status)}</span>
+    ${b.status==='pending'?`<div><button class="btn sm ok" onclick="confirmB('${b.id}')">Payment mil gaya, confirm</button><button class="btn sm bad" onclick="rejectB('${b.id}')">Reject</button></div>`:''}</div>`}).join(''):'<p class="mute">Abhi koi request nahi.</p>');
+}
+function label(s){return {pending:'Payment pending',confirmed:'Confirmed',rejected:'Rejected'}[s]}
+function confirmB(id){
+  const b=S.bookings.find(x=>x.id===id),c=S.cars.find(x=>x.id===b.car);
+  if(b.seats.some(s=>c.seats[s].status!=='free'))return toast('Seat pehle hi booked hai');
+  b.seats.forEach(s=>c.seats[s].status='booked');b.status='confirmed';save();toast('Booking confirm ho gayi');render();
+}
+function rejectB(id){S.bookings.find(x=>x.id===id).status='rejected';save();render()}
+
+/* ---------- 6. Booking history ---------- */
+function historyView(app){
+  const list=S.bookings.filter(b=>b.passenger===S.me);
+  app.innerHTML=`<h1>Meri bookings</h1>`+(list.length?list.map(b=>{const c=S.cars.find(x=>x.id===b.car);
+    return `<div class="card"><div class="route">${esc(c.from)} → ${esc(c.to)}</div><p>${esc(c.model)} · ${c.date}</p>
+    <p>Seats ${b.seats.map(s=>s.slice(1)).join(', ')} · ${inr(b.amount)}</p>
+    <span class="tag ${b.status}">${label(b.status)}</span> <span class="mute">ID ${b.id}</span>
+    ${b.status==='confirmed'?`<p><a href="${mapsUrl(c)}" target="_blank" rel="noopener">Route dekhein</a></p>`:''}</div>`}).join(''):'<p class="mute">Abhi tak koi booking nahi.</p>');
+}
+render();
+</script>
+</body>
+</html>
